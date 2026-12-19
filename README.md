@@ -116,3 +116,7 @@ larger packet never reaches the responder). A larger request is refused with 413
 (maximum, actual) without reading its payload, provided it names a response topic and correlation
 data; otherwise it is logged and dropped. Before 0.0.14 an oversized request was always dropped
 without a reply.
+
+From 0.0.15 the request decoder accepts a single JSON string as long as the request limit (Jackson's
+own default is 20,000,000 characters), so a large base64 argument near the limit is read rather
+than refused as `requestUndecodable`.
