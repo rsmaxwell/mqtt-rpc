@@ -47,51 +47,62 @@ git clone --recurse-submodules git@github.com:rsmaxwell/mqtt-rpc.git
 
 ---
 
-## Replies and reasons (0.0.12)
+## Replies and reasons (0.0.12; typed inserts 0.0.13)
 
 Every reply carries its outcome in a `status` user property, and its payload carries data only:
 
 ```json
-{"code": 400, "reason": "argumentMissing", "values": ["day"]}
-{"code": 200, "reason": "success", "values": []}
+{"code": 400, "reason": "argumentTooLarge", "inserts": ["data", 1024, 2048]}
+{"code": 200, "reason": "success", "inserts": []}
 ```
 
 - `code` — an HTTP-style number: 200, 400, 401, 403, 404, 409 or 500.
 - `reason` — a camelCase code from one flat list. The client maps it to fixed text in its own
   language; nothing in English is sent.
-- `values` — zero or more strings inserted into that text in order (`{0}`, `{1}`, ...): ids,
-  versions, numbers, names the user gave, or *keys* the client turns into words. Never a password,
-  token, raw exception text, SQL or server path.
+- `inserts` — zero or more JSON scalars (string, number or boolean) inserted into that text in
+  order (`{0}`, `{1}`, ...): ids, versions, sizes, names the user gave, or *keys* the client turns
+  into words. Each reason fixes the position, name and type of its inserts (the table below for
+  mqtt-rpc's own reasons; the application documents its own). Never a password, token, raw
+  exception text, SQL or server path.
 
-Writers always send `values` (an empty array when there are none). Readers treat a missing or null
-`values` as empty, and a missing or unknown `reason` by the numeric code alone.
+Writers always send `inserts` (an empty array when there are none). `Status.of`, the
+`RpcStatusException` factories and `Response.refusal` refuse a null or any other type of insert
+with `IllegalArgumentException`. Readers are tolerant: a missing or null `inserts` is empty, a null
+insert is `""`, unknown properties are ignored, and a missing or unknown `reason` is read by the
+numeric code alone. Whole numbers are held as `Long` and other numbers as `Double`.
+
+There are no other insert types. Units go in the text ("{0} MB"), the sender chooses the unit,
+dates travel as ISO strings, and numbers are shown as plain digits.
+
+0.0.13 renamed `values` to `inserts` (`Status.inserts()`, `RpcStatusException.getInserts()`) and
+made inserts typed. It does not read 0.0.12 replies: requestor and responder are upgraded together.
 
 A handler refuses a request by throwing `RpcStatusException` (unchecked), for example
-`RpcStatusException.conflict("fragmentChanged", "42")`, or by returning
-`Response.refusal(code, reason, values...)`.
+`RpcStatusException.conflict("fragmentChanged", 42)`, or by returning
+`Response.refusal(code, reason, inserts...)`.
 
 ### Reasons sent by mqtt-rpc itself (`Reasons`)
 
-| Reason | Values | Meaning |
+| Reason | Inserts | Meaning |
 |---|---|---|
 | `success` | — | Every successful reply |
 | `requestUndecodable` | — | The request could not be read |
 | `requestMissing` | — | The request was empty |
 | `functionMissing` | — | The request named no function |
-| `functionUnknown` | function | No handler for that function |
-| `argumentMissing` | name | A required argument is missing |
-| `argumentNull` | name | An argument that needs a value is null |
-| `argumentWrongType` | name, expected kind, actual kind | Kinds: `string`, `integer`, `decimal`, `number`, `boolean`, `object`, `array`, `byteBuffer`, `byteArray`, `other` |
-| `argumentOutOfRange` | name | Outside the range of its type |
-| `argumentWrongSize` | name, expected bytes, actual bytes | Byte array of the wrong size |
-| `argumentTooLarge` | name, maximum bytes, actual bytes | Byte array too large |
-| `argumentInvalid` | name | An argument a handler found not valid |
+| `functionUnknown` | function (string) | No handler for that function |
+| `argumentMissing` | name (string) | A required argument is missing |
+| `argumentNull` | name (string) | An argument that needs a value is null |
+| `argumentWrongType` | name, expected kind, actual kind (all strings) | Kinds: `string`, `integer`, `decimal`, `number`, `boolean`, `object`, `array`, `byteBuffer`, `byteArray`, `other` |
+| `argumentOutOfRange` | name (string) | Outside the range of its type |
+| `argumentWrongSize` | name (string), expected bytes (number), actual bytes (number) | Byte array of the wrong size |
+| `argumentTooLarge` | name (string), maximum bytes (number), actual bytes (number) | Byte array too large |
+| `argumentInvalid` | name (string) | An argument a handler found not valid |
 | `tokenExpired` | — | The caller's token has expired |
-| `unexpectedError` | reference | The server could not complete the request |
+| `unexpectedError` | reference (string) | The server could not complete the request |
 
 `unexpectedError`: when a handler throws an exception that is not an `RpcStatusException`, or
 throws `RpcStatusException.unexpected(cause)`, the reply is 500 `unexpectedError` with the request's
-correlation reference (its first 8 characters, as in the `corr=` of the log) as the value, and the
+correlation reference (its first 8 characters, as in the `corr=` of the log) as the insert, and the
 exception is logged on the server with the same reference. Its text is never sent.
 
 Applications add their own reasons to the same flat list and document them with their clients.
