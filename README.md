@@ -56,7 +56,7 @@ Every reply carries its outcome in a `status` user property, and its payload car
 {"code": 200, "reason": "success", "inserts": []}
 ```
 
-- `code` — an HTTP-style number: 200, 400, 401, 403, 404, 409 or 500.
+- `code` — an HTTP-style number: 200, 400, 401, 403, 404, 409, 413 or 500.
 - `reason` — a camelCase code from one flat list. The client maps it to fixed text in its own
   language; nothing in English is sent.
 - `inserts` — zero or more JSON scalars (string, number or boolean) inserted into that text in
@@ -86,6 +86,7 @@ A handler refuses a request by throwing `RpcStatusException` (unchecked), for ex
 | Reason | Inserts | Meaning |
 |---|---|---|
 | `success` | — | Every successful reply |
+| `requestTooLarge` | maximum bytes (number), actual bytes (number) | Code 413: the request is larger than the responder accepts (0.0.14) |
 | `requestUndecodable` | — | The request could not be read |
 | `requestMissing` | — | The request was empty |
 | `functionMissing` | — | The request named no function |
@@ -106,3 +107,12 @@ correlation reference (its first 8 characters, as in the `corr=` of the log) as 
 exception is logged on the server with the same reference. Its text is never sent.
 
 Applications add their own reasons to the same flat list and document them with their clients.
+
+### Request size limit (0.0.14)
+
+`MessageHandler` accepts request payloads up to `DEFAULT_MAX_REQUEST_BYTES` (20 MiB); an application
+can change this with `setMaxRequestBytes(int)`. Keep it below the broker's maximum packet size (a
+larger packet never reaches the responder). A larger request is refused with 413 `requestTooLarge`
+(maximum, actual) without reading its payload, provided it names a response topic and correlation
+data; otherwise it is logged and dropped. Before 0.0.14 an oversized request was always dropped
+without a reply.
